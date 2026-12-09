@@ -5688,30 +5688,39 @@ def animate_bwtemp (suite='cx209', base_dir='./'):
     vmin = -2
     vmax = 3.5
 
-    # Make a list of all the grid-T files in cx209
-    file_list = []
-    for f in os.listdir(base_dir+'/'+suite):
-        if f.startswith('nemo_'+suite+'o_1m_') and f.endswith('_grid-T.nc'):
-            file_list.append(base_dir+'/'+suite+'/'+f)
-    # Sort chronologically
-    file_list.sort()
-    # Read bwtemp from each file
-    bwtemp = None
-    for f in file_list:
-        print('Reading '+f)
-        ds = xr.open_dataset(f, decode_times=time_coder)
-        bwtemp_tmp = ds['tob'].where(ds['sob']>0).swap_dims({'time_counter':'time_centered'}).drop_vars(['time_counter'])
-        if bwtemp is None:
-            bwtemp = bwtemp_tmp
-            x, y = polar_stereo(ds['nav_lon'], ds['nav_lat'])
-            lon_edges = cfxr.bounds_to_vertices(ds['bounds_lon'], 'nvertex')
-            lat_edges = cfxr.bounds_to_vertices(ds['bounds_lat'], 'nvertex')
-            x_edges, y_edges = polar_stereo(lon_edges, lat_edges)
-            ocean_mask = build_ocean_mask(ds)[0]
-            ice_mask = build_ice_mask(ds)[0]
-            ice_front_mask = ice_mask.where(ocean_mask+ice_mask != 0)
-        else:
-            bwtemp = xr.concat([bwtemp, bwtemp_tmp], dim='time_centered')
+    precomputed_file = base_dir+'/'+suite+'/bwtemp_precompute.nc'
+    if os.path.isfile(precomputed_file):
+        ds = xr.open_dataset(precomputed_file, decode_times=time_coder)
+        bwtemp = ds['bwtemp']
+    else:
+        # Make a list of all the grid-T files in cx209
+        file_list = []
+        for f in os.listdir(base_dir+'/'+suite):
+            if f.startswith('nemo_'+suite+'o_1m_') and f.endswith('_grid-T.nc'):
+                file_list.append(base_dir+'/'+suite+'/'+f)
+        # Sort chronologically
+        file_list.sort()
+        # Read bwtemp from each file
+        bwtemp = None
+        for f in file_list:
+            print('Reading '+f)
+            ds = xr.open_dataset(f, decode_times=time_coder)
+            bwtemp_tmp = ds['tob'].where(ds['sob']>0).swap_dims({'time_counter':'time_centered'}).drop_vars(['time_counter'])
+            if bwtemp is None:
+                bwtemp = bwtemp_tmp
+                x, y = polar_stereo(ds['nav_lon'], ds['nav_lat'])
+                lon_edges = cfxr.bounds_to_vertices(ds['bounds_lon'], 'nvertex')
+                lat_edges = cfxr.bounds_to_vertices(ds['bounds_lat'], 'nvertex')
+                x_edges, y_edges = polar_stereo(lon_edges, lat_edges)
+                ocean_mask = build_ocean_mask(ds)[0]
+                ice_mask = build_ice_mask(ds)[0]
+                ice_front_mask = ice_mask.where(ocean_mask+ice_mask != 0)
+            else:
+                bwtemp = xr.concat([bwtemp, bwtemp_tmp], dim='time_centered')
+        # Save to file for faster reading later
+        print('Writing '+precomputed_file)
+        ds_out = xr.Dataset({'bwtemp':bwtemp})
+        ds_out.to_file(precomputed_file)
     
     # Read timeseries of global SAT and convert to effective global warming
     warming = global_warming(suite) + temp_correction
