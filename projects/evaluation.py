@@ -6,6 +6,7 @@ import cmocean
 import os
 import gsw
 import calendar
+import getpass
 from ..utils import select_bottom, distance_along_transect, moving_average, polar_stereo, latlon_name, xy_name, dz_name, time_in_years
 from ..constants import deg_string, gkg_string, transect_amundsen, months_per_year, region_names, adusumilli_melt, adusumilli_std, transport_obs, transport_std, region_edges, rEarth, deg2rad, zhou_TS, zhou_TS_std, rho_ice, rho_fw, sec_per_year, line_colours
 from ..plots import circumpolar_plot, finished_plot, plot_ts_distribution, plot_transect, timeseries_by_expt
@@ -16,7 +17,9 @@ from ..grid import extract_var_region, transect_coords_from_latlon_waypoints, re
 from ..timeseries import update_simulation_timeseries, overwrite_file
 
 time_coder = xr.coders.CFDatetimeCoder(use_cftime=True)
-#xr.set_options(use_new_combine_kwarg_defaults=True)
+# Option needed for MO only
+if getpass.getuser() == "kaitlin.naughten":
+    xr.set_options(use_new_combine_kwarg_defaults=True)
 
 # Compare the bottom temperature and salinity in NEMO (time-averaged over the given xarray Dataset) to observations: Schmidtko on the continental shelf, World Ocean Atlas 2018 in the deep ocean.
 def bottom_TS_vs_obs (nemo, time_ave=True,
@@ -695,8 +698,13 @@ def update_timeseries_evaluation_UKESM (suite_id, base_dir='./', in_dir=None, ou
             halo_tmp = halo
         if halo_tmp:
             domain_cfg = '/gws/ssde/j25b/terrafirma/kaight/input_data/grids/domcfg_eORCA1v2.2x.nc'
+            if not os.path.isfile(domain_cfg):
+                # MO
+                domain_cfg = 'domcfg_eORCA1v2.2x.nc'
         else:
             domain_cfg = '/gws/ssde/j25b/terrafirma/kaight/UKESM2/domain_cfg-bathy_meter_eORCA1_Storkey_spliceBedMachine3_nohalo_OLDLSM2-min0.nc'
+            if not os.path.isfile(domain_cfg):
+                domain_cfg = 'domain_cfg-bathy_meter_eORCA1_Storkey_spliceBedMachine3_nohalo_OLDLSM2-min0.nc'
         update_simulation_timeseries(suite_id, timeseries_types[gtype], timeseries_file='timeseries_'+gtype+'.nc', timeseries_dir=out_dir, sim_dir=in_dir, halo=halo_tmp, gtype=gtype, domain_cfg=domain_cfg, convert_teos10=convert_teos10)
 
 
