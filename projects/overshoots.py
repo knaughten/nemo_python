@@ -24,9 +24,9 @@ from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 from ..timeseries import update_simulation_timeseries, update_simulation_timeseries_um, check_nans, fix_missing_months, calc_timeseries, overwrite_file
 from ..plots import timeseries_by_region, timeseries_by_expt, finished_plot, timeseries_plot, circumpolar_plot
-from ..plot_utils import truncate_colourmap, lon_label, latlon_axis, set_colours, latlon_axes
+from ..plot_utils import truncate_colourmap, lon_label, latlon_axis, set_colours, latlon_axes, round_to_decimals
 from ..utils import moving_average, add_months, rotate_vector, polar_stereo, convert_ismr, bwsalt_abs, bwtemp_con, fix_lon_range, area_name, time_in_years
-from ..grid import region_mask, calc_geometry, build_ice_mask, build_shelf_mask
+from ..grid import region_mask, calc_geometry, build_ice_mask, build_shelf_mask, build_ocean_mask
 from ..constants import line_colours, region_names, deg_string, gkg_string, months_per_year, rho_fw, rho_ice, sec_per_year, vaf_to_gmslr, adusumilli_melt, adusumilli_std, rignot_melt, rignot_std, delta_string
 from ..file_io import read_schmidtko, read_woa, read_zhou_bottom_climatology
 from ..interpolation import interp_latlon_cf, interp_grid
@@ -3015,7 +3015,7 @@ def map_snapshots (var_name='bwtemp', base_dir='./'):
         xmax = set_bound(imask_region, x, 'max')
         ymin = set_bound(omask_region, y, 'min')
         ymax = set_bound(omask_region, y, 'max')
-        #print(regions[n]+': xmin='+str(xmin.item())+', xmax='+str(xmax.item())+', ymin='+str(ymin.item())+', ymax='+str(ymax.item()))
+        print(regions[n]+': xmin='+str(xmin.item())+', xmax='+str(xmax.item())+', ymin='+str(ymin.item())+', ymax='+str(ymax.item()))
         # Add a bit extra to some sides of the mask to show more grounded ice
         if regions[n] == 'ross':
             xmin -= mask_pad*4
@@ -5681,6 +5681,87 @@ def plot_vaf_by_catchments (base_dir='./'):
             ax[n].legend()
     plt.tight_layout()
     finished_plot(fig, fig_name='figures/timeseries_vaf_by_catchment.png')
+
+
+def animate_bwtemp (suite='cx209', base_dir='./'):
+        
+    vmin = -2
+    vmax = 3.5
+
+    # Make a list of all the grid-T files in cx209
+    file_list = []
+    for f in os.listdir(base_dir+'/'+suite):
+        if f.startswith('nemo_'+suite+'o_1m_') and f.endswith('_grid-T.nc'):
+            file_list.append(base_dir+'/'+suite+'/'+f)
+    # Sort chronologically
+    file_list.sort()
+    # Read bwtemp from each file
+    bwtemp = None
+    for f in file_list:
+        print('Reading '+f)
+        ds = xr.open_dataset(f, decode_times=time_coder)
+        bwtemp_tmp = ds['tob'].where(ds['sob']>0).swap_dims({'time_counter':'time_centered'}).drop_vars(['time_counter'])
+        if bwtemp is None:
+            bwtemp = bwtemp_tmp
+            x, y = polar_stereo(ds['nav_lon'], ds['nav_lat'])
+            lon_edges = cfxr.bounds_to_vertices(ds['bounds_lon'], 'nvertex')
+            lat_edges = cfxr.bounds_to_vertices(ds['bounds_lat'], 'nvertex')
+            x_edges, y_edges = polar_stereo(lon_edges, lat_edges)
+            ocean_mask = build_ocean_mask(ds)[0]
+            ice_mask = build_ice_mask(ds)[0]
+            ice_front_mask = ice_mask.where(ocean_mask+ice_mask != 0)
+        else:
+            bwtemp = xr.concat([bwtemp, bwtemp_tmp], dim='time_centered')
+    
+    # Read timeseries of global SAT and convert to effective global warming
+    warming = global_warming(suite) + temp_correction
+    # Make sure it aligns with bwtemp data
+    if warming.sizes['time_centered'] != bwtemp.sizes['time_centered']:
+        raise Exception('Global warming timeseries does not align with bwtemp data')
+    # Take annual means
+    warming = warming.groupby('time_centered.year').mean('time_centered')
+
+    # Loop over regions
+    for region, bounds in zip(['ross', 'filchner_ronne'], [[-800000, 600000, -1903037, -200000], [-1666130.0, -140018.0, -10423.0, 1547905]]):
+
+        print('Processing '+region)
+    
+        # Set up plot
+        fig, ax = plt.subplots(figsize=(6,5))
+        cmap = set_colours(bwtemp.isel(time_centered=0), ctype='RdBu_r', vmin=vmin, vmax=vmax)[0]
+        img = ax.pcolormesh(x_edges, y_edges, bwtemp.isel(time_centered=0), cmap=cmap, vmin=vmin, vmax=vmax)
+        plt.colorbar(img, extend='both')
+
+        # Inner function to plot a frame
+        def plot_one_frame (t):
+            ax.cla()
+            img = ax.pcolormesh(x_edges, y_edges, bwtemp.isel(time_centered=t), cmap=cmap, vmin=vmin, vmax=vmax)
+            ax.contour(x, y, ice_front_mask, levels=[0.5], colors=('white'), linewidths=0.5)
+            ax.axis('equal')
+            ax.set_xlim(bounds[:2])
+            ax.set_ylim(bounds[2:])
+            ax.set_xticks([])
+            ax.set_yticks([])
+            gw_level = round_to_decimals(warming.isel(year=t//months_per_year).item(), 3)
+            ax.set_title(rf"Global warming $\mathbf{{{gw_level}^\circ C}}$", fontsize=16)
+            if t == 0:
+                # Label variable
+                plt.text(0.9, 0.5, 'Ocean temperature ('+deg_string+'C)', ha='center', va='center', rotation=-90, fontsize=14, transform=fig.transFigure)
+                # Label region
+                if region == 'ross':
+                    plt.text(0.02, 0.98, region_names[region]+' Ice Shelf', ha='left', va='top', fontsize=14, transform=ax.transAxes)
+                elif region == 'filchner_ronne':
+                    plt.text(0.98, 0.02, region_names[region]+' Ice Shelf', ha='right', va='bottom', fontsize=14, transform=ax.transAxes)
+
+        # First frame
+        plot_one_frame(0)
+        # Call for each frame
+        anim = animation.FuncAnimation(fig, func=plot_one_frame, frames=list(range(bwtemp.sizes['time_centered'])))
+        writer = animation.FFMpegWriter(bitrate=10000, fps=12)
+        print('Saving animation')
+        anim.save(region+'_bwtemp.mp4', writer=writer)
+        
+    
 
     
 
