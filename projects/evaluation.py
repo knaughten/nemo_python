@@ -1825,7 +1825,7 @@ def plot_FW_comparison (fig_name=None):
     finished_plot(fig, fig_name=fig_name, dpi=300)
 
 
-def plot_orca_timeseries (suite_ids, fig_dir='./', gtypes=None, colours=None):
+def plot_orca_timeseries (suite_ids, fig_dir='./', gtypes=None, colours=None, smooth=None):
 
     timeseries_types = {'T': ['SO_temp', 'all_shelf_bwtemp', 'all_shelf_bwsalt'],
                         'U': ['drake_passage_transport']}
@@ -1833,6 +1833,8 @@ def plot_orca_timeseries (suite_ids, fig_dir='./', gtypes=None, colours=None):
         colours = plt.colormaps['hsv'](np.linspace(0, 0.9, len(suite_ids)))
     if gtypes is None:
         gtypes = timeseries_types
+    if smooth is None:
+        smooth = 60
         
     for gtype in gtypes:
         for var_name in timeseries_types[gtype]:
@@ -1840,7 +1842,7 @@ def plot_orca_timeseries (suite_ids, fig_dir='./', gtypes=None, colours=None):
                 fig_name = None
             else:
                 fig_name = fig_dir+'/'+var_name+'.png'
-            timeseries_by_expt(var_name, suite_ids, timeseries_file='timeseries_'+gtype+'.nc', smooth=60, fig_name=fig_name, colours=colours)
+            timeseries_by_expt(var_name, suite_ids, timeseries_file='timeseries_'+gtype+'.nc', smooth=smooth, fig_name=fig_name, colours=colours)
         
 
     
