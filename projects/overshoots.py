@@ -21,6 +21,7 @@ import datetime
 from scipy.stats import ttest_ind, linregress, ttest_1samp, normaltest
 from tqdm import tqdm
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
+import warnings
 
 from ..timeseries import update_simulation_timeseries, update_simulation_timeseries_um, check_nans, fix_missing_months, calc_timeseries, overwrite_file
 from ..plots import timeseries_by_region, timeseries_by_expt, finished_plot, timeseries_plot, circumpolar_plot
@@ -5692,6 +5693,8 @@ def animate_bwtemp (suite='cx209', base_dir='./'):
     if os.path.isfile(precomputed_file):
         ds = xr.open_dataset(precomputed_file, decode_times=time_coder)
         bwtemp = ds['bwtemp']
+        sample_file = base_dir+'/cx209/nemo_cx209o_1m_18500101-18500201_grid-T.nc'
+        ds_grid = xr.open_dataset(sample_file, decode_times=time_coder)
     else:
         # Make a list of all the grid-T files in cx209
         file_list = []
@@ -5708,19 +5711,20 @@ def animate_bwtemp (suite='cx209', base_dir='./'):
             bwtemp_tmp = ds['tob'].where(ds['sob']>0).swap_dims({'time_counter':'time_centered'}).drop_vars(['time_counter'])
             if bwtemp is None:
                 bwtemp = bwtemp_tmp
-                x, y = polar_stereo(ds['nav_lon'], ds['nav_lat'])
-                lon_edges = cfxr.bounds_to_vertices(ds['bounds_lon'], 'nvertex')
-                lat_edges = cfxr.bounds_to_vertices(ds['bounds_lat'], 'nvertex')
-                x_edges, y_edges = polar_stereo(lon_edges, lat_edges)
-                ocean_mask = build_ocean_mask(ds)[0]
-                ice_mask = build_ice_mask(ds)[0]
-                ice_front_mask = ice_mask.where(ocean_mask+ice_mask != 0)
+                ds_grid = ds
             else:
                 bwtemp = xr.concat([bwtemp, bwtemp_tmp], dim='time_centered')
         # Save to file for faster reading later
         print('Writing '+precomputed_file)
         ds_out = xr.Dataset({'bwtemp':bwtemp})
-        ds_out.to_file(precomputed_file)
+        ds_out.to_netcdf(precomputed_file)
+    x, y = polar_stereo(ds_grid['nav_lon'], ds_grid['nav_lat'])
+    lon_edges = cfxr.bounds_to_vertices(ds_grid['bounds_lon'], 'nvertex')
+    lat_edges = cfxr.bounds_to_vertices(ds_grid['bounds_lat'], 'nvertex')
+    x_edges, y_edges = polar_stereo(lon_edges, lat_edges)
+    ocean_mask = build_ocean_mask(ds_grid)[0]
+    ice_mask = build_ice_mask(ds_grid)[0]
+    ice_front_mask = ice_mask.where(ocean_mask+ice_mask != 0)
     
     # Read timeseries of global SAT and convert to effective global warming
     warming = global_warming(suite) + temp_correction
@@ -5729,6 +5733,8 @@ def animate_bwtemp (suite='cx209', base_dir='./'):
         raise Exception('Global warming timeseries does not align with bwtemp data')
     # Take annual means
     warming = warming.groupby('time_centered.year').mean('time_centered')
+
+    plt.set_loglevel('error')
 
     # Loop over regions
     for region, bounds in zip(['ross', 'filchner_ronne'], [[-800000, 600000, -1903037, -200000], [-1666130.0, -140018.0, -10423.0, 1547905]]):
@@ -5753,20 +5759,19 @@ def animate_bwtemp (suite='cx209', base_dir='./'):
             ax.set_yticks([])
             gw_level = round_to_decimals(warming.isel(year=t//months_per_year).item(), 3)
             ax.set_title(rf"Global warming $\mathbf{{{gw_level}^\circ C}}$", fontsize=16)
-            if t == 0:
-                # Label variable
-                plt.text(0.9, 0.5, 'Ocean temperature ('+deg_string+'C)', ha='center', va='center', rotation=-90, fontsize=14, transform=fig.transFigure)
-                # Label region
-                if region == 'ross':
-                    plt.text(0.02, 0.98, region_names[region]+' Ice Shelf', ha='left', va='top', fontsize=14, transform=ax.transAxes)
-                elif region == 'filchner_ronne':
-                    plt.text(0.98, 0.02, region_names[region]+' Ice Shelf', ha='right', va='bottom', fontsize=14, transform=ax.transAxes)
+            # Label variable
+            plt.text(0.9, 0.5, 'Ocean temperature ('+deg_string+'C)', ha='center', va='center', rotation=-90, fontsize=14, transform=fig.transFigure)
+            # Label region
+            if region == 'ross':
+                plt.text(0.02, 0.98, region_names[region]+' Ice Shelf', ha='left', va='top', fontsize=14, transform=ax.transAxes)
+            elif region == 'filchner_ronne':
+                plt.text(0.98, 0.02, region_names[region]+' Ice Shelf', ha='right', va='bottom', fontsize=14, transform=ax.transAxes)
 
         # First frame
         plot_one_frame(0)
         # Call for each frame
         anim = animation.FuncAnimation(fig, func=plot_one_frame, frames=list(range(bwtemp.sizes['time_centered'])))
-        writer = animation.FFMpegWriter(bitrate=10000, fps=12)
+        writer = animation.FFMpegWriter(bitrate=10000, fps=48)
         print('Saving animation')
         anim.save(region+'_bwtemp.mp4', writer=writer)
         

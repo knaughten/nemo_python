@@ -1843,6 +1843,21 @@ def plot_orca_timeseries (suite_ids, fig_dir='./', gtypes=None, colours=None, sm
             else:
                 fig_name = fig_dir+'/'+var_name+'.png'
             timeseries_by_expt(var_name, suite_ids, timeseries_file='timeseries_'+gtype+'.nc', smooth=smooth, fig_name=fig_name, colours=colours)
+
+
+def plot_orca_TS_profiles (suite_ids, fig_dir='./', colours=None, num_years=30, option='last'):
+
+    regions = ['ross', 'filchner_ronne', 'west_antarctica', 'east_antarctica']
+
+    for var in ['temp', 'salt']:
+        for suite in suite_ids:
+            # Read data - follow plot_timeseries_shelf_compare
+            pass
+        if fig_dir is None:
+            fig_name = None
+        else:
+            fig_name = fig_dir+'/'+var+'_profiles.png'
+        finished_plot(fig, fig_name=fig_name)
         
 
     
