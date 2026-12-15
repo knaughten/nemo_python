@@ -741,7 +741,7 @@ def update_hovmollers_evaluation_NEMO_AIS (in_dir, suite_id='AntArc', out_dir='.
     update_simulation_timeseries(suite_id, hovmoller_types, timeseries_file='hovmollers.nc', timeseries_dir=out_dir, config='eANT025', sim_dir=in_dir, halo=False, gtype='T', hovmoller=True)
 
 
-def update_hovmollers_evaluation_UKESM (suite_id, base_dir='./', in_dir=None, out_dir=None, version=1, regions=['dotson_cosgrove']):
+def update_hovmollers_evaluation_UKESM (suite_id, base_dir='./', in_dir=None, out_dir=None, version=1, regions=['dotson_cosgrove'], halo=None):
 
     hovmoller_types = []
     for region in regions:
@@ -751,10 +751,12 @@ def update_hovmollers_evaluation_UKESM (suite_id, base_dir='./', in_dir=None, ou
     if out_dir is None:
         out_dir = in_dir
     if version == 1:
-        halo = True
+        if halo is None:
+            halo = True
         convert_teos10 = True
     elif version == 2:
-        halo = False
+        if halo is None:
+            halo = False
         convert_teos10 = False
     else:
         raise Exception('Unknown UKESM version '+str(version))
