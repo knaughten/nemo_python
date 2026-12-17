@@ -1689,9 +1689,7 @@ def plot_timeseries_shelf_compare (in_dirs, labels=None, colours=None, timeserie
                         ax.set_xlabel('Years')
                 else:
                     ax.set_xticklabels([])
-            else:
-                if hovmoller_file is None:
-                    continue
+            elif hovmoller_file is not None:
                 for n in range(num_sim):
                     depth = ds_hov[n]['deptht']
                     depth_masked = depth.where(ds_hov[n][var].notnull())
@@ -1727,9 +1725,9 @@ def plot_timeseries_shelf_compare (in_dirs, labels=None, colours=None, timeserie
                     depth_label = ''
                     xpos = 0
                 plt.text(0.05, 0.05, depth_label, fontsize=8, ha='left', va='bottom', transform=ax.transAxes)
-            if r == num_regions-1 and v == num_var-1:
+            if r == num_regions-1 and v == 0:
                 # Legend at bottom
-                ax.legend(loc='lower center', bbox_to_anchor=(-2.75, -0.7), ncol=num_sim+1, fontsize=11)
+                ax.legend(loc='lower center', bbox_to_anchor=(-0.4, -0.7), ncol=num_sim+1, fontsize=11)
     finished_plot(fig, fig_name=fig_name, dpi=dpi)
 
 
