@@ -1853,12 +1853,46 @@ def plot_orca_timeseries (suite_ids, fig_dir='./', gtypes=None, colours=None, sm
 
 def plot_orca_TS_profiles (suite_ids, fig_dir='./', colours=None, num_years=30, option='last'):
 
+    var_names = ['temp', 'salt']
+    var_titles = ['Temperature ('+deg_string+'C)', 'Salinity (psu)']
     regions = ['ross', 'filchner_ronne', 'west_antarctica', 'east_antarctica']
+    num_var = len(var_names)
+    num_regions = len(regions)
+    num_sim = len(suite_ids)
+    if colours is None:
+        colours = default_colours(num_sim)
 
-    for var in ['temp', 'salt']:
-        for suite in suite_ids:
-            # Read data - follow plot_timeseries_shelf_compare
-            pass
+    # Open all the Hovmoller files
+    ds_full = [xr.open_dataset(suite+'/hovmollers.nc', decode_times=time_coder) for suite in suite_ids]
+    # Take time-mean over correct period
+    if option == 'first':
+        t_start = 0
+        t_end = num_years*months_per_year
+    elif option == 'last':
+        t_start = -1*num_years*months_per_year
+        t_end = None
+    else:
+        raise Exception('Invalid option '+option)
+    ds = [ds_tmp.isel(time_centered=slice(t_start,t_end)).mean(dim='time_centered') for ds_tmp in ds_full]
+
+    for v in range(num_var):
+        fig = plt.figure(figsize=(8,8))
+        gs = plt.GridSpec(2,2)
+        gs.update(left=0.1, right=0.95, bottom=0.1, top=0.95, hspace=0.2, wspace=0.15)
+        for r in range(num_regions):
+            ax = plt.subplot(gs[r//2, r%2])
+            var = regions[r]+'_shelf_'+var_names[v]
+            for n in range(num_sim):
+                depth = ds[n]['deptht']
+                ax.plot(ds[n][var], depth, color=colours[n], label=suite_ids[n], linewidth=1.5)
+            ax.set_ylim([1000, 0])
+            ax.set_title(region_names[regions[r]]+' continental shelf', fontsize=14)
+            if r == 0:
+                ax.set_ylabel('depth (m)', fontsize=12)
+            if r == 2:
+                ax.set_xlabel(var_titles[v], fontsize=12)
+            ax.grid(linestyle='dotted')
+        ax.legend(loc='lower center', bbox_to_anchor=(-0.1, -0.25), ncol=num_sim, fontsize=12)
         if fig_dir is None:
             fig_name = None
         else:
